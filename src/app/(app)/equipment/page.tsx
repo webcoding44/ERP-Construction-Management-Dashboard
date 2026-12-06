@@ -3,9 +3,12 @@
 import { useState } from "react";
 import { Truck } from "lucide-react";
 import { Badge, Btn, Card, KpiCard, PageHeader, Progress, Tabs } from "@/components/ui";
-import { equipment } from "@/lib/data";
+import { useDemoData } from "@/lib/mock-data/provider";
+import { selectEquipmentRows } from "@/lib/mock-data/selectors";
 
 export default function EquipmentPage() {
+  const { data } = useDemoData();
+  const equipment = selectEquipmentRows(data);
   const [tab, setTab] = useState("All");
   const list = equipment.filter((e) => tab === "All" || e.status === tab);
   const avg = Math.round(equipment.reduce((a, e) => a + e.util, 0) / equipment.length);

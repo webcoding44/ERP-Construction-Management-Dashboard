@@ -12,7 +12,10 @@ export function Donut({ value, size = 140, stroke = 16, color = "#2563eb", track
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   const segs = segments ?? [{ value: value ?? 0, color }];
-  let acc = 0;
+  const positionedSegments = segs.map((segment, index) => ({
+    ...segment,
+    rotation: segs.slice(0, index).reduce((sum, item) => sum + item.value, 0) * 3.6,
+  }));
 
   useGSAP(
     () => {
@@ -25,10 +28,8 @@ export function Donut({ value, size = 140, stroke = 16, color = "#2563eb", track
     <div className="relative grid place-items-center" style={{ width: size, height: size }}>
       <svg ref={ref} width={size} height={size} className="-rotate-90">
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={track} strokeWidth={stroke} />
-        {segs.map((s, i) => {
+        {positionedSegments.map((s, i) => {
           const len = (s.value / 100) * c;
-          const rot = (acc / 100) * 360;
-          acc += s.value;
           return (
             <circle
               key={i}
@@ -43,7 +44,7 @@ export function Donut({ value, size = 140, stroke = 16, color = "#2563eb", track
               strokeLinecap="round"
               strokeDasharray={c}
               strokeDashoffset={c}
-              style={{ transform: `rotate(${rot}deg)`, transformOrigin: "center" }}
+              style={{ transform: `rotate(${s.rotation}deg)`, transformOrigin: "center" }}
             />
           );
         })}
@@ -97,7 +98,7 @@ export function LineChart({ series, labels, height = 200, defaultIndex = 4, yMax
   const ticks = [0, 20, 40, 60, 80, 100].map((t) => (t / 100) * yMax);
 
   return (
-    <div className="relative">
+    <div className="relative font-variant-numeric tabular-nums">
       <svg
         ref={ref}
         viewBox={`0 0 ${W} ${H}`}

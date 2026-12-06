@@ -2,13 +2,21 @@
 
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
+import Link from "next/link";
 import { Bell, Check, ChevronDown, ChevronLeft, ChevronRight, HelpCircle, Plus, Send, Sparkles, X } from "lucide-react";
 import { Badge, Card, CardHeader } from "../ui";
-import { assistantChips, budgetSummary, calendarEvents, materials, projects, purchaseOrders, reminders, type DashboardNotification, type DashboardTask } from "@/lib/data";
+import { assistantChips } from "@/lib/data";
+import { DEMO_REFERENCE_DATE } from "@/lib/mock-data/seed";
+import { getBudgetOverview, getProjectProgress, rupeesToCrores } from "@/lib/mock-data/calculations";
+import { useDemoData } from "@/lib/mock-data/provider";
+import { selectCalendarEvents, selectDashboardTasks, selectNotificationRows, selectNotificationUnreadCount, selectUpcomingDeadlines } from "@/lib/mock-data/selectors";
+import type { DashboardNotification, DashboardTask } from "@/lib/data";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
 export function CalendarCard() {
+  const { data } = useDemoData();
+  const calendarEvents = selectCalendarEvents(data);
   const [cur, setCur] = useState({ y: 2026, m: 4 });
   const [sel, setSel] = useState("2026-05-20");
   const first = new Date(cur.y, cur.m, 1);
@@ -67,29 +75,29 @@ export function CalendarCard() {
 
 const prio: Record<string, "red" | "amber" | "green"> = { High: "red", Medium: "amber", Low: "green" };
 
-export function TasksCard({ initial }: { initial: DashboardTask[] }) {
-  const [tasks, setTasks] = useState(initial);
+export function TasksCard() {
+  const { data, createTask, updateTask, removeTask } = useDemoData();
+  const tasks = selectDashboardTasks(data);
   const [adding, setAdding] = useState(false);
   const [title, setTitle] = useState("");
 
-  const toggle = (t: DashboardTask) => {
-    setTasks((ts) => ts.map((x) => (x.id === t.id ? { ...x, done: !x.done } : x)));
+  const toggle = (task: DashboardTask) => {
+    void updateTask(task.id, task.done ? "To Do" : "Done");
   };
-  const add = () => {
+  const add = async () => {
     if (!title.trim()) return;
-    const row: DashboardTask = {
-      id: Math.max(0, ...tasks.map((task) => task.id)) + 1,
+    const project = data.projects.find((item) => item.status === "Active");
+    const employee = project && data.employees.find((item) => item.id === project.projectManagerId);
+    if (!project || !employee) return;
+    await createTask({
       title: title.trim().slice(0, 120),
-      project: "General",
+      projectId: project.id,
+      assignedToEmployeeId: employee.id,
       priority: "Medium",
-      done: false,
-    };
-    setTasks((ts) => [...ts, row]);
+      dueDate: "2026-05-27",
+    });
     setTitle("");
     setAdding(false);
-  };
-  const remove = (id: number) => {
-    setTasks((ts) => ts.filter((t) => t.id !== id));
   };
 
   return (
@@ -98,13 +106,13 @@ export function TasksCard({ initial }: { initial: DashboardTask[] }) {
       {adding && (
         <div className="flex gap-1.5 px-4 pb-2">
           <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} placeholder="New task..." className="min-w-0 flex-1 rounded-md border border-slate-200 px-2 py-1 text-xs outline-none focus:border-blue-400" />
-          <button onClick={add} className="rounded-md bg-blue-600 px-2.5 text-xs font-semibold text-white">Add</button>
+          <button onClick={() => void add()} className="rounded-md bg-blue-600 px-2.5 text-xs font-semibold text-white">Add</button>
         </div>
       )}
       <ul className="space-y-2.5 px-4 pb-4">
         {tasks.map((t) => (
           <li key={t.id} className="group flex items-center gap-2.5">
-            <button onClick={() => toggle(t)} className={`grid h-4 w-4 shrink-0 place-items-center rounded border transition ${t.done ? "border-blue-600 bg-blue-600" : "border-slate-300 hover:border-blue-400"}`}>
+            <button aria-label={`${t.done ? "Reopen" : "Complete"} ${t.title}`} onClick={() => toggle(t)} className={`grid h-4 w-4 shrink-0 place-items-center rounded border transition ${t.done ? "border-blue-600 bg-blue-600" : "border-slate-300 hover:border-blue-400"}`}>
               {t.done && <Check className="h-3 w-3 text-white" />}
             </button>
             <div className="min-w-0 flex-1">
@@ -112,7 +120,7 @@ export function TasksCard({ initial }: { initial: DashboardTask[] }) {
               <div className="truncate text-[10.5px] text-slate-400">{t.project}</div>
             </div>
             <Badge tone={prio[t.priority] ?? "amber"}>{t.priority}</Badge>
-            <button onClick={() => remove(t.id)} className="hidden text-slate-300 hover:text-rose-500 group-hover:block"><X className="h-3 w-3" /></button>
+            <button aria-label={`Remove ${t.title}`} onClick={() => void removeTask(t.id)} className="hidden text-slate-300 hover:text-rose-500 group-hover:block"><X className="h-3 w-3" /></button>
           </li>
         ))}
         {tasks.length === 0 && <li className="py-2 text-center text-xs text-slate-400">All caught up 🎉</li>}
@@ -123,20 +131,18 @@ export function TasksCard({ initial }: { initial: DashboardTask[] }) {
 
 const nDot: Record<string, string> = { success: "bg-emerald-500", info: "bg-blue-500", warning: "bg-amber-500", danger: "bg-rose-500" };
 
-export function NotificationsCard({ initial }: { initial: DashboardNotification[] }) {
-  const [list, setList] = useState(initial);
-  const markAll = () => {
-    setList((l) => l.map((n) => ({ ...n, read: true })));
-  };
-  const unread = list.filter((n) => !n.read).length;
+export function NotificationsCard() {
+  const { data, markAllNotificationsRead, setNotificationRead } = useDemoData();
+  const list = selectNotificationRows(data);
+  const unread = selectNotificationUnreadCount(data.notifications);
   return (
     <Card>
-      <CardHeader title="Notifications" right={<button onClick={markAll} className="text-[11px] font-medium text-blue-600">{unread ? `Mark ${unread} read` : "View All"}</button>} />
+      <CardHeader title="Notifications" right={<button onClick={() => void markAllNotificationsRead()} className="text-[11px] font-medium text-blue-600">{unread ? `Mark ${unread} read` : "All read"}</button>} />
       <ul className="space-y-2.5 px-4 pb-4">
         {list.map((n) => (
           <li key={n.id} className="flex items-start gap-2.5">
             <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${nDot[n.kind] ?? "bg-blue-500"} ${n.read ? "opacity-30" : ""}`} />
-            <span className={`flex-1 text-[11.5px] leading-snug ${n.read ? "text-slate-400" : "text-slate-700"}`}>{n.text}</span>
+            <Link href={n.href} onClick={() => void setNotificationRead(n.id, true)} className={`flex-1 text-[11.5px] leading-snug ${n.read ? "text-slate-400" : "text-slate-700"}`}>{n.text}</Link>
             <span className="whitespace-nowrap text-[10px] text-slate-400">{n.time}</span>
           </li>
         ))}
@@ -147,27 +153,32 @@ export function NotificationsCard({ initial }: { initial: DashboardNotification[
 
 type Msg = { from: "bot" | "me"; text: string };
 
-function assistantReply(message: string) {
+function assistantReply(message: string, data: ReturnType<typeof useDemoData>["data"]) {
   const m = message.toLowerCase();
   if (m.includes("status") || m.includes("summary")) {
-    const by = (status: string) => projects.filter((project) => project.status === status).length;
-    return `You have ${projects.length} projects: ${by("On Track")} on track, ${by("At Risk")} at risk, ${by("Delayed")} delayed and ${by("Completed")} completed. Greenfield Residences leads at 72% progress, while Riverfront Villas (41%) needs attention.`;
+    const active = data.projects.filter((project) => project.status === "Active");
+    const delayed = active.filter((project) => project.scheduleStatus === "Delayed");
+    const atRisk = active.filter((project) => project.scheduleStatus === "At Risk");
+    const completed = data.projects.filter((project) => project.status === "Completed");
+    const leader = active.reduce((best, project) => getProjectProgress(data, project) > getProjectProgress(data, best) ? project : best, active[0]);
+    return `Demo portfolio: ${active.length} active, ${completed.length} completed, ${delayed.length} delayed and ${atRisk.length} at risk. ${leader?.projectName ?? "No active projects"} currently leads at ${leader ? getProjectProgress(data, leader) : 0}% completion.`;
   }
   if (m.includes("budget") || m.includes("variance") || m.includes("cost")) {
-    return `Total budget is ₹${budgetSummary.total} Cr with ₹${budgetSummary.utilized} Cr (${budgetSummary.percent}%) utilized and ₹${budgetSummary.committed} Cr committed. Balance is ₹${budgetSummary.balance} Cr. Variance is +3% favourable, driven by lower equipment hire costs.`;
+    const budget = getBudgetOverview(data);
+    return `Mock budget records total ₹${rupeesToCrores(budget.totalInRupees).toFixed(1)} Cr, with ₹${rupeesToCrores(budget.utilizedInRupees).toFixed(1)} Cr (${budget.utilizationPercent}%) spent and ₹${rupeesToCrores(budget.committedInRupees).toFixed(1)} Cr committed. Remaining after commitments: ₹${rupeesToCrores(budget.remainingInRupees).toFixed(1)} Cr.`;
   }
   if (m.includes("delay") || m.includes("predict") || m.includes("risk")) {
-    const delayed = projects.filter((project) => project.status === "Delayed").map((project) => project.name).join(" and ");
-    return `Delay prediction: ${delayed} are most at risk. Riverfront Villas could slip ~18 days; adding one crew for 3 weeks can recover ~11 days. Steel supply at Skyline Towers should also be watched.`;
+    const delayed = data.projects.filter((project) => project.status === "Active" && project.scheduleStatus === "Delayed").map((project) => project.projectName);
+    return `Simulated demo schedule risk: ${delayed.length ? delayed.join(", ") : "no active project is marked delayed"}. This is a summary of seeded project statuses, not a forecast.`;
   }
   if (m.includes("material") || m.includes("stock") || m.includes("cement") || m.includes("steel")) {
-    const low = materials.filter((material) => material.stock < material.reorder).map((material) => material.name);
-    return `${low.length} materials are below reorder level: ${low.slice(0, 4).join(", ")}. I recommend raising POs today to avoid site stoppages.`;
+    const low = data.materials.filter((material) => material.quantityInStock < material.minimumStock).map((material) => material.name);
+    return `${low.length} demo materials are below minimum stock: ${low.slice(0, 4).join(", ") || "none"}. Review supplier and purchase-order records before taking action.`;
   }
   if (m.includes("po") || m.includes("purchase") || m.includes("order")) {
-    const pending = purchaseOrders.filter((order) => order.status === "Pending").length;
-    const delayed = purchaseOrders.filter((order) => order.status === "Delayed").length;
-    return `There are ${pending} purchase orders pending approval and ${delayed} delayed delivery. Open Approvals to action them.`;
+    const pending = data.purchaseOrders.filter((order) => order.status === "Pending").length;
+    const delayed = data.purchaseOrders.filter((order) => order.status === "Delayed").length;
+    return `There are ${pending} demo purchase orders pending and ${delayed} marked delayed. Open Approvals or Purchase Orders to review their linked records.`;
   }
   if (m.includes("hi") || m.includes("hello")) {
     return "Hello Raj! I can summarise project status, analyse budgets, predict delays or check material stock. What would you like?";
@@ -176,6 +187,7 @@ function assistantReply(message: string) {
 }
 
 export function AssistantCard() {
+  const { data } = useDemoData();
   const [msgs, setMsgs] = useState<Msg[]>([{ from: "bot", text: "Hi Raj! How can I help you today?" }]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -192,7 +204,7 @@ export function AssistantCard() {
     setInput("");
     setBusy(true);
     window.setTimeout(() => {
-      setMsgs((m) => [...m, { from: "bot", text: assistantReply(t) }]);
+      setMsgs((m) => [...m, { from: "bot", text: assistantReply(t, data) }]);
       setBusy(false);
     }, 400);
   };
@@ -224,6 +236,8 @@ export function AssistantCard() {
 }
 
 export function SmartReminders() {
+  const { data } = useDemoData();
+  const reminders = selectUpcomingDeadlines(data).slice(0, 4).map((deadline) => ({ text: `${deadline.title} – ${deadline.project}`, time: deadline.date }));
   const [open, setOpen] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -234,8 +248,8 @@ export function SmartReminders() {
       {open && (
         <div ref={panel} className="overflow-hidden">
           <ul className="space-y-2 px-4 pt-3">
-            {reminders.map((r) => (
-              <li key={r.text} className="flex items-start gap-2 text-[11.5px]">
+            {reminders.map((r, index) => (
+              <li key={`${r.time}-${index}`} className="flex items-start gap-2 text-[11.5px]">
                 <Bell className="mt-0.5 h-3 w-3 shrink-0 text-blue-200" />
                 <span className="flex-1">{r.text}</span>
                 <span className="whitespace-nowrap text-[10px] text-blue-200">{r.time}</span>

@@ -35,12 +35,12 @@ export function Icon({ name, className }: { name: string; className?: string }) 
 }
 
 export const toneBg: Record<string, string> = {
-  blue: "bg-blue-50 text-blue-600",
-  green: "bg-emerald-50 text-emerald-600",
-  red: "bg-rose-50 text-rose-600",
-  teal: "bg-teal-50 text-teal-600",
-  orange: "bg-orange-50 text-orange-500",
-  amber: "bg-amber-50 text-amber-500",
-  purple: "bg-violet-50 text-violet-600",
-  slate: "bg-slate-100 text-slate-600",
+  blue: "bg-[#edf3f7] text-[#315f82]",
+  green: "bg-[#eaf4ef] text-[#216548]",
+  red: "bg-[#f8ece9] text-[#a43e31]",
+  teal: "bg-[#e9f3f1] text-[#397267]",
+  orange: "bg-[#faf1e7] text-[#9a6427]",
+  amber: "bg-[#f7f0df] text-[#94631e]",
+  purple: "bg-[#f0edf6] text-[#64577d]",
+  slate: "bg-[#f1f4f2] text-[#617068]",
 };

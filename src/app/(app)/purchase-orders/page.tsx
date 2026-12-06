@@ -4,23 +4,34 @@ import { useState } from "react";
 import { Plus } from "lucide-react";
 import { Badge, Btn, Card, KpiCard, PageHeader, SearchBox, Table, Tabs } from "@/components/ui";
 import { Modal, Field } from "@/components/Modal";
-import { purchaseOrders as seed } from "@/lib/data";
+import { useDemoData } from "@/lib/mock-data/provider";
+import { selectPurchaseOrderRows } from "@/lib/mock-data/selectors";
 
 export default function POPage() {
-  const [list, setList] = useState(seed);
+  const { data, createPurchaseOrder, updatePurchaseOrder } = useDemoData();
+  const list = selectPurchaseOrderRows(data);
   const [tab, setTab] = useState("All");
   const [q, setQ] = useState("");
   const [modal, setModal] = useState(false);
-  const [f, setF] = useState({ vendor: "", project: "Skyline Towers", items: "", amount: "" });
+  const [f, setF] = useState({ projectId: "PRJ-101", materialId: "MT-001", quantity: "20" });
   const shown = list.filter((p) => (tab === "All" || p.status === tab) && (p.id + p.vendor + p.project + p.items).toLowerCase().includes(q.toLowerCase()));
   const sum = (s?: string) => list.filter((p) => !s || p.status === s).reduce((a, p) => a + p.amount, 0);
-  const add = () => {
-    if (!f.vendor || !f.items) return;
-    setList([{ id: `PO-${8901 + list.length - seed.length}`, vendor: f.vendor, project: f.project, items: f.items, amount: Number(f.amount) || 1, date: "May 20, 2026", delivery: "Jun 05, 2026", status: "Draft" }, ...list]);
-    setF({ vendor: "", project: "Skyline Towers", items: "", amount: "" });
+  const add = async () => {
+    const material = data.materials.find((item) => item.id === f.materialId);
+    const project = data.projects.find((item) => item.id === f.projectId);
+    const quantity = Number(f.quantity);
+    if (!material || !project || !Number.isInteger(quantity) || quantity <= 0) return;
+    await createPurchaseOrder({
+      projectId: project.id,
+      supplierId: material.supplierId,
+      materialId: material.id,
+      quantity,
+      requestedByEmployeeId: project.projectManagerId,
+    });
+    setF({ projectId: "PRJ-101", materialId: "MT-001", quantity: "20" });
     setModal(false);
   };
-  const setStatus = (id: string, status: string) => setList(list.map((p) => (p.id === id ? { ...p, status } : p)));
+  const setStatus = (id: string, status: "Pending" | "Approved" | "Delivered") => void updatePurchaseOrder(id, status);
   return (
     <>
       <PageHeader title="Purchase Orders" subtitle="Create, approve and track material orders.">
@@ -33,9 +44,9 @@ export default function POPage() {
         <KpiCard label="Pending Approval" value={list.filter((p) => p.status === "Pending").length} tone="orange" icon="clock" />
         <KpiCard label="Delayed Deliveries" value={list.filter((p) => p.status === "Delayed").length} tone="red" icon="alert" />
       </div>
-      <div className="mb-3" data-anim><Tabs tabs={["All", "Draft", "Pending", "Approved", "Delivered", "Delayed"]} value={tab} onChange={setTab} /></div>
+      <div className="mb-3" data-anim><Tabs tabs={["All", "Draft", "Pending", "Approved", "Delivered", "Delayed", "Rejected"]} value={tab} onChange={setTab} /></div>
       <Card>
-        <Table head={["PO #", "Vendor", "Project", "Items", "Amount", "Ordered", "Delivery", "Status", ""]}>
+        <Table head={["PO #", "Vendor", "Project", "Items", "Amount (₹ L)", "Ordered", "Delivery", "Status", ""]}>
           {shown.map((p) => (
             <tr key={p.id}>
               <td className="font-semibold text-blue-600">{p.id}</td><td className="font-medium text-slate-800">{p.vendor}</td><td>{p.project}</td><td className="max-w-[220px] truncate">{p.items}</td>
@@ -51,11 +62,10 @@ export default function POPage() {
       </Card>
       {modal && (
         <Modal title="New Purchase Order" onClose={() => setModal(false)}>
-          <Field label="Vendor"><input value={f.vendor} onChange={(e) => setF({ ...f, vendor: e.target.value })} /></Field>
-          <Field label="Project"><select value={f.project} onChange={(e) => setF({ ...f, project: e.target.value })}>{["Skyline Towers", "Greenfield Residences", "TechX IT Park", "Riverfront Villas", "Metro Square Mall"].map((p) => <option key={p}>{p}</option>)}</select></Field>
-          <Field label="Items"><input value={f.items} onChange={(e) => setF({ ...f, items: e.target.value })} placeholder="e.g. Cement PPC – 100 MT" /></Field>
-          <Field label="Amount (₹ Lakh)"><input type="number" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
-          <div className="flex justify-end gap-2"><Btn variant="ghost" onClick={() => setModal(false)}>Cancel</Btn><Btn onClick={add}>Create PO</Btn></div>
+          <Field label="Project"><select value={f.projectId} onChange={(e) => setF({ ...f, projectId: e.target.value })}>{data.projects.filter((project) => project.status === "Active").map((project) => <option key={project.id} value={project.id}>{project.projectName}</option>)}</select></Field>
+          <Field label="Material"><select value={f.materialId} onChange={(e) => setF({ ...f, materialId: e.target.value })}>{data.materials.map((material) => <option key={material.id} value={material.id}>{material.name} · {data.suppliers.find((supplier) => supplier.id === material.supplierId)?.companyName}</option>)}</select></Field>
+          <Field label="Quantity"><input type="number" min="1" step="1" value={f.quantity} onChange={(e) => setF({ ...f, quantity: e.target.value })} /></Field>
+          <div className="flex justify-end gap-2"><Btn variant="ghost" onClick={() => setModal(false)}>Cancel</Btn><Btn onClick={() => void add()}>Create PO</Btn></div>
         </Modal>
       )}
     </>

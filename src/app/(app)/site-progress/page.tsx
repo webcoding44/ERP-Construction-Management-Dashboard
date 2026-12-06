@@ -3,17 +3,29 @@
 import { CloudSun } from "lucide-react";
 import { Badge, Card, CardHeader, KpiCard, PageHeader, Progress, Table } from "@/components/ui";
 import { Donut } from "@/components/charts";
-import { dailyLogs, phases, siteActivities, siteWise } from "@/lib/data";
+import { getDashboardOverview, getProjectPerformance } from "@/lib/mock-data/calculations";
+import { useDemoData } from "@/lib/mock-data/provider";
+import { selectDailyLogRows, selectPhaseRows, selectSiteActivityRows, selectSiteWiseRows } from "@/lib/mock-data/selectors";
 
 export default function SiteProgressPage() {
+  const { data } = useDemoData();
+  const overview = getDashboardOverview(data);
+  const performance = getProjectPerformance(data).filter((project) => project.scheduleStatus !== "Completed");
+  const overallProgress = performance.length === 0 ? 0 : Math.round(performance.reduce((sum, project) => sum + project.progress, 0) / performance.length);
+  const siteWise = selectSiteWiseRows(data);
+  const phases = selectPhaseRows(data, "PRJ-101");
+  const dailyLogs = selectDailyLogRows(data);
+  const siteActivities = selectSiteActivityRows(data);
+  const activeSites = new Set(data.projects.filter((project) => project.status === "Active").map((project) => project.location)).size;
+  const delayedActivities = data.siteActivities.filter((activity) => activity.status === "Delayed").length;
   return (
     <>
       <PageHeader title="Site Progress" subtitle="Live view of work phases, daily logs and field activities across sites." />
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiCard label="Active Sites" value={8} tone="blue" icon="site" />
-        <KpiCard label="Ongoing Activities" value={128} tone="teal" icon="crane" delta="15% vs yesterday" up good />
-        <KpiCard label="Workers On Site" value={1124} tone="purple" icon="users" />
-        <KpiCard label="Delayed Activities" value={9} tone="red" icon="alert" delta="2 vs yesterday" up={false} good />
+        <KpiCard label="Active Sites" value={activeSites} tone="blue" icon="site" />
+        <KpiCard label="Ongoing Activities" value={overview.ongoingActivities} tone="teal" icon="crane" />
+        <KpiCard label="Workers On Site" value={overview.workersOnSite} tone="purple" icon="users" />
+        <KpiCard label="Delayed Activities" value={delayedActivities} tone="red" icon="alert" />
       </div>
 
       <div className="mb-4 grid gap-3 lg:grid-cols-3">
@@ -35,8 +47,8 @@ export default function SiteProgressPage() {
         <Card>
           <CardHeader title="Overall Completion" />
           <div className="grid place-items-center pb-3">
-            <Donut size={150} stroke={16} value={58} color="#2563eb" track="#e6efff">
-              <div><div className="text-3xl font-bold text-slate-900">58%</div><div className="text-[11px] text-slate-500">Weighted progress</div></div>
+            <Donut size={150} stroke={16} value={overallProgress} color="#2563eb" track="#e6efff">
+              <div><div className="text-3xl font-bold text-slate-900">{overallProgress}%</div><div className="text-[11px] text-slate-500">Active project average</div></div>
             </Donut>
           </div>
           <ul className="space-y-2 px-4 pb-4">
@@ -80,7 +92,7 @@ export default function SiteProgressPage() {
         <CardHeader title="Ongoing Field Activities" />
         <Table head={["Activity", "Site", "Crew", "Progress", "Status"]}>
           {siteActivities.map((a) => (
-            <tr key={a.activity}>
+            <tr key={a.id}>
               <td className="font-semibold text-slate-800">{a.activity}</td><td>{a.site}</td><td>{a.crew} workers</td>
               <td className="w-44"><div className="flex items-center gap-2"><Progress value={a.progress} /><span className="text-[11px]">{a.progress}%</span></div></td>
               <td><Badge tone={a.status === "Delayed" ? "red" : "blue"}>{a.status}</Badge></td>

@@ -2,14 +2,27 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowUp, ChevronDown } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { Badge, Card, CardHeader, KpiCard, Progress, ViewLink } from "../ui";
 import { Donut, LineChart } from "../charts";
 import { Icon, toneBg } from "../icons";
 import { CountUp } from "../Anim";
-import { budgetSummary, deadlines, issues, months, projects, quickLinks, recentUpdates, siteWise, stats, timeline } from "@/lib/data";
+import { quickLinks } from "@/lib/data";
+import { getProjectTimeline } from "@/lib/mock-data/calculations";
+import { useDemoData } from "@/lib/mock-data/provider";
+import {
+  selectBudgetSummary,
+  selectCriticalIssues,
+  selectProjectRows,
+  selectRecentUpdates,
+  selectSiteWiseRows,
+  selectStats,
+  selectUpcomingDeadlines,
+} from "@/lib/mock-data/selectors";
 
 export function StatsRow() {
+  const { data } = useDemoData();
+  const stats = selectStats(data);
   return (
     <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
       {stats.map((s) => (
@@ -20,7 +33,8 @@ export function StatsRow() {
 }
 
 export function BudgetCard() {
-  const b = budgetSummary;
+  const { data } = useDemoData();
+  const b = selectBudgetSummary(data);
   const rows = [
     { l: "Total Budget", v: b.total, c: "#2563eb" },
     { l: "Utilized Budget", v: b.utilized, c: "#38bdf8" },
@@ -31,9 +45,9 @@ export function BudgetCard() {
     <Card className="flex flex-col">
       <CardHeader title="Budget Utilization Overview" />
       <div className="flex flex-1 items-center gap-4 px-4 py-2">
-        <Donut size={128} stroke={15} segments={[{ value: 68, color: "#2563eb" }]} track="#e6efff">
+        <Donut size={128} stroke={15} segments={[{ value: b.percent, color: "#2563eb" }, { value: 100 - b.percent, color: "#e6efff" }]} track="#e6efff">
           <div>
-            <div className="text-[24px] font-bold leading-none text-slate-900"><CountUp to={68} suffix="%" /></div>
+            <div className="text-[24px] font-bold leading-none text-slate-900"><CountUp to={b.percent} suffix="%" /></div>
             <div className="text-[10.5px] text-slate-500">Utilized</div>
           </div>
         </Donut>
@@ -47,7 +61,7 @@ export function BudgetCard() {
         </ul>
       </div>
       <div className="px-4 pb-4">
-        <div className="mb-2 flex items-center gap-1 text-[11px] font-medium text-emerald-600"><ArrowUp className="h-3 w-3" />6% vs last month</div>
+        <div className="mb-2 text-[11px] font-medium text-slate-500">{data.projects.length} projects · values in ₹ Cr</div>
         <ViewLink href="/budget">View Budget Report</ViewLink>
       </div>
     </Card>
@@ -55,10 +69,11 @@ export function BudgetCard() {
 }
 
 export function TimelineCard() {
+  const { data } = useDemoData();
   const [sel, setSel] = useState("All Projects");
-  const idx = projects.findIndex((p) => p.name === sel);
-  const f = idx < 0 ? 1 : 0.82 + (idx % 4) * 0.08;
-  const scale = (d: (number | null)[]) => d.map((v) => (v == null ? null : Math.min(99, Math.round(v * f))));
+  const projects = selectProjectRows(data);
+  const selectedProject = projects.find((project) => project.name === sel);
+  const timeline = getProjectTimeline(data, selectedProject?.id);
   return (
     <Card>
       <CardHeader
@@ -67,7 +82,7 @@ export function TimelineCard() {
           <div className="relative">
             <select value={sel} onChange={(e) => setSel(e.target.value)} className="appearance-none rounded-md border border-slate-200 bg-white py-1 pl-2.5 pr-6 text-[11px] font-medium text-slate-600 outline-none focus:border-blue-400">
               <option>All Projects</option>
-              {projects.filter((p) => p.status !== "Completed").map((p) => <option key={p.id}>{p.name}</option>)}
+              {projects.filter((p) => p.lifecycle !== "Completed").map((p) => <option key={p.id}>{p.name}</option>)}
             </select>
             <ChevronDown className="pointer-events-none absolute right-1.5 top-1.5 h-3 w-3 text-slate-400" />
           </div>
@@ -81,13 +96,13 @@ export function TimelineCard() {
         </div>
         <LineChart
           key={sel}
-          labels={months}
+          labels={timeline.labels}
           height={215}
           series={[
-            { name: "Baseline", data: scale(timeline.baseline), color: "#94a3b8", dashed: true },
-            { name: "Planned", data: scale(timeline.planned), color: "#3b82f6", dot: true },
-            { name: "Forecast", data: scale(timeline.forecast), color: "#f59e0b", dashed: true },
-            { name: "Actual", data: scale(timeline.actual), color: "#22c55e", dot: true },
+            { name: "Baseline", data: timeline.baseline, color: "#94a3b8", dashed: true },
+            { name: "Planned", data: timeline.planned, color: "#3b82f6", dot: true },
+            { name: "Forecast", data: timeline.forecast, color: "#f59e0b", dashed: true },
+            { name: "Actual", data: timeline.actual, color: "#22c55e", dot: true },
           ]}
         />
       </div>
@@ -96,6 +111,8 @@ export function TimelineCard() {
 }
 
 export function SiteWiseCard() {
+  const { data } = useDemoData();
+  const siteWise = selectSiteWiseRows(data);
   return (
     <Card>
       <CardHeader title="Site-wise Performance" action="View All" href="/site-progress" />
@@ -139,12 +156,14 @@ export function QuickLinks() {
 const dot: Record<string, string> = { green: "bg-emerald-500", blue: "bg-blue-500", orange: "bg-orange-500" };
 
 export function RecentUpdates() {
+  const { data } = useDemoData();
+  const recentUpdates = selectRecentUpdates(data);
   return (
     <Card>
       <CardHeader title="Recent Project Updates" action="View All" href="/site-progress" />
       <ul className="space-y-3 px-4 pb-4 pt-1">
-        {recentUpdates.map((u) => (
-          <li key={u.title} className="flex items-start gap-2.5">
+        {recentUpdates.map((u, index) => (
+          <li key={`${u.title}-${index}`} className="flex items-start gap-2.5">
             <span className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full text-white ${dot[u.tone]}`}><Icon name="check" className="h-3.5 w-3.5" /></span>
             <div className="min-w-0 flex-1">
               <div className="text-[12px] font-semibold text-slate-800">{u.title}</div>
@@ -159,12 +178,14 @@ export function RecentUpdates() {
 }
 
 export function CriticalIssues() {
+  const { data } = useDemoData();
+  const issues = selectCriticalIssues(data);
   return (
     <Card>
       <CardHeader title="Critical Issue Alerts" action="View All" href="/safety" />
       <ul className="space-y-3 px-4 pb-4 pt-1">
-        {issues.map((i) => (
-          <li key={i.title} className="flex items-start gap-2.5">
+        {issues.map((i, index) => (
+          <li key={`${i.title}-${i.project}-${index}`} className="flex items-start gap-2.5">
             <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-md bg-rose-50 text-rose-500"><Icon name="alert" className="h-3.5 w-3.5" /></span>
             <div className="min-w-0 flex-1">
               <div className="text-[12px] font-semibold text-slate-800">{i.title}</div>
@@ -179,12 +200,14 @@ export function CriticalIssues() {
 }
 
 export function UpcomingDeadlines() {
+  const { data } = useDemoData();
+  const deadlines = selectUpcomingDeadlines(data);
   return (
     <Card>
       <CardHeader title="Upcoming Deadlines" action="View All" href="/projects" />
       <ul className="space-y-3 px-4 pb-4 pt-1">
-        {deadlines.map((d, i) => (
-          <li key={d.title} className="flex items-start gap-2.5">
+        {deadlines.map((d, index) => (
+          <li key={`${d.title}-${d.project}-${index}`} className="flex items-start gap-2.5">
             <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-blue-50 text-blue-600"><Icon name="clock" className="h-3.5 w-3.5" /></span>
             <div className="min-w-0 flex-1">
               <div className="text-[12px] font-semibold text-slate-800">{d.title}</div>
@@ -192,7 +215,7 @@ export function UpcomingDeadlines() {
             </div>
             <div className="text-right">
               <div className="text-[11px] font-semibold text-slate-700">{d.date}</div>
-              <Badge tone={i < 2 ? "amber" : "green"}>{i < 2 ? "Due soon" : "On track"}</Badge>
+              {d.tag && <Badge tone="amber">{d.tag}</Badge>}
             </div>
           </li>
         ))}

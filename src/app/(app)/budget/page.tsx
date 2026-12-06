@@ -2,10 +2,19 @@
 
 import { Badge, Card, CardHeader, KpiCard, PageHeader, Progress, Table, Btn } from "@/components/ui";
 import { BarChart, Donut } from "@/components/charts";
-import { budgetCategories, budgetSummary, monthlySpend, projects } from "@/lib/data";
+import { getBudgetOverview } from "@/lib/mock-data/calculations";
+import { useDemoData } from "@/lib/mock-data/provider";
+import { selectBudgetCategoryRows, selectBudgetSummary, selectMonthlyBudgetRows, selectProjectRows } from "@/lib/mock-data/selectors";
 
 export default function BudgetPage() {
-  const b = budgetSummary;
+  const { data } = useDemoData();
+  const b = selectBudgetSummary(data);
+  const budget = getBudgetOverview(data);
+  const budgetCategories = selectBudgetCategoryRows(data);
+  const monthlySpend = selectMonthlyBudgetRows(data);
+  const projects = selectProjectRows(data);
+  const committedPercent = budget.totalInRupees === 0 ? 0 : (budget.committedInRupees / budget.totalInRupees) * 100;
+  const balancePercent = Math.max(0, 100 - (budget.utilizedInRupees / Math.max(1, budget.totalInRupees)) * 100 - committedPercent);
   return (
     <>
       <PageHeader title="Budget" subtitle="Budget vs. actuals, commitments and forecast across the portfolio.">
@@ -21,8 +30,8 @@ export default function BudgetPage() {
         <Card>
           <CardHeader title="Budget Utilization" />
           <div className="grid place-items-center py-2">
-            <Donut size={170} stroke={20} segments={[{ value: 68, color: "#2563eb" }, { value: 18, color: "#f59e0b" }]} track="#eef2f7">
-              <div><div className="text-3xl font-bold text-slate-900">68%</div><div className="text-[11px] text-slate-500">of ₹{b.total} Cr</div></div>
+            <Donut size={170} stroke={20} segments={[{ value: b.percent, color: "#2563eb" }, { value: committedPercent, color: "#f59e0b" }, { value: balancePercent, color: "#cbd5e1" }]} track="#eef2f7">
+              <div><div className="text-3xl font-bold text-slate-900">{b.percent}%</div><div className="text-[11px] text-slate-500">of ₹{b.total.toFixed(1)} Cr</div></div>
             </Donut>
           </div>
           <div className="flex justify-center gap-4 pb-4 text-[11px] text-slate-500">

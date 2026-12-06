@@ -3,19 +3,25 @@
 import { useState } from "react";
 import { Star } from "lucide-react";
 import { Avatar, Badge, Btn, Card, KpiCard, PageHeader, Progress, SearchBox, Table, Tabs } from "@/components/ui";
-import { contractors } from "@/lib/data";
+import { useDemoData } from "@/lib/mock-data/provider";
+import { selectContractorRows } from "@/lib/mock-data/selectors";
 
 export default function ContractorsPage() {
+  const { data } = useDemoData();
+  const contractors = selectContractorRows(data);
   const [q, setQ] = useState("");
   const [tab, setTab] = useState("All");
   const [sel, setSel] = useState(contractors[0].id);
-  const list = contractors.filter((c) => (tab === "All" || c.status === tab) && (c.name + c.trade).toLowerCase().includes(q.toLowerCase()));
+  const list = contractors.filter((c) => {
+    const employeeNames = data.employees.filter((employee) => employee.contractorId === c.id).map((employee) => employee.name).join(" ");
+    return (tab === "All" || c.status === tab) && (c.name + c.trade + c.contactPerson + c.email + employeeNames).toLowerCase().includes(q.toLowerCase());
+  });
   const cur = contractors.find((c) => c.id === sel)!;
   const totalValue = contractors.reduce((a, c) => a + c.value, 0);
   return (
     <>
       <PageHeader title="Contractors" subtitle="Vendor performance, compliance and contract values.">
-        <SearchBox value={q} onChange={setQ} placeholder="Search contractors..." />
+        <SearchBox value={q} onChange={setQ} placeholder="Search contractors or employees..." />
         <Btn>+ Add Contractor</Btn>
       </PageHeader>
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -44,7 +50,7 @@ export default function ContractorsPage() {
         <Card className="h-fit p-4">
           <div className="flex items-center gap-3"><Avatar name={cur.name} size="h-12 w-12" /><div><h3 className="text-[14px] font-bold text-slate-900">{cur.name}</h3><div className="text-xs text-slate-500">{cur.trade}</div></div></div>
           <div className="mt-4 grid grid-cols-2 gap-3 text-[12px]">
-            {[["Contract ID", cur.id], ["Projects", cur.projects], ["Workers", cur.workers], ["Value", `₹${cur.value} Cr`]].map(([k, v]) => (
+            {[["Contract ID", cur.id], ["Projects", cur.projects], ["Workers", cur.workers], ["Value", `₹${cur.value} Cr`], ["Contact", cur.contactPerson], ["Email", cur.email]].map(([k, v]) => (
               <div key={String(k)} className="rounded-lg bg-slate-50 p-2.5"><div className="text-slate-400">{k}</div><b className="text-slate-800">{v}</b></div>
             ))}
           </div>

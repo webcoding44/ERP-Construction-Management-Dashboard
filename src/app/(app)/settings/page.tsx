@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Btn, Card, CardHeader, PageHeader, Tabs } from "@/components/ui";
 import { Field } from "@/components/Modal";
 
@@ -12,12 +12,54 @@ function Toggle({ on, onChange }: { on: boolean; onChange: () => void }) {
   );
 }
 
+const preferenceStorageKey = "buildaxis-demo-preferences-v1";
+const defaultPreferences = { email: true, push: true, sms: false, digest: true, ai: true, risk: true, twofa: false, dark: false };
+
+function isPreferences(value: unknown): value is typeof defaultPreferences {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+  return Object.keys(defaultPreferences).every((key) => typeof candidate[key] === "boolean");
+}
+
 export default function SettingsPage() {
   const [tab, setTab] = useState("Profile");
   const [saved, setSaved] = useState(false);
-  const [prefs, setPrefs] = useState({ email: true, push: true, sms: false, digest: true, ai: true, risk: true, twofa: false, dark: false });
+  const [prefs, setPrefs] = useState(defaultPreferences);
+  const [preferenceError, setPreferenceError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      try {
+        const raw = window.localStorage.getItem(preferenceStorageKey);
+        if (!raw) return;
+        const stored: unknown = JSON.parse(raw);
+        if (!isPreferences(stored)) throw new Error("Saved settings have an invalid format.");
+        setPrefs(stored);
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : "Could not load saved settings.";
+        console.error("Could not load BuildAxis demo preferences.", error);
+        setPreferenceError(message);
+      }
+    });
+    return () => { active = false; };
+  }, []);
+
   const flip = (k: keyof typeof prefs) => setPrefs({ ...prefs, [k]: !prefs[k] });
-  const save = () => { setSaved(true); setTimeout(() => setSaved(false), 1800); };
+  const save = () => {
+    try {
+      window.localStorage.setItem(preferenceStorageKey, JSON.stringify(prefs));
+      setPreferenceError(null);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 1800);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "Could not save settings in this browser.";
+      console.error("Could not save BuildAxis demo preferences.", error);
+      setPreferenceError(message);
+      setSaved(false);
+    }
+  };
   const rows: [keyof typeof prefs, string, string][] = tab === "Notifications"
     ? [["email", "Email notifications", "Approvals, RFIs and PO updates"], ["push", "Push notifications", "Real-time site alerts"], ["sms", "SMS alerts", "Critical safety incidents only"], ["digest", "Daily digest", "Morning summary of all projects"]]
     : [["ai", "AI recommendations", "Show predictive insights on dashboard"], ["risk", "Delay risk alerts", "Notify when predicted delay > 5 days"], ["twofa", "Two-factor authentication", "Require OTP at sign in"], ["dark", "Compact density", "Tighter tables and cards"]];
@@ -27,6 +69,7 @@ export default function SettingsPage() {
       <PageHeader title="Settings" subtitle="Manage your profile, company and preferences.">
         <Btn onClick={save}>{saved ? "✓ Saved" : "Save changes"}</Btn>
       </PageHeader>
+      {preferenceError && <p role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">Settings could not be saved or loaded: {preferenceError}</p>}
       <div className="mb-4" data-anim><Tabs tabs={["Profile", "Company", "Notifications", "Security & AI"]} value={tab} onChange={setTab} /></div>
       {tab === "Profile" && (
         <Card className="max-w-2xl p-5">
